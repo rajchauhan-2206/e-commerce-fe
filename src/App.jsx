@@ -4,10 +4,9 @@ import { Database, Send, AlertCircle, CheckCircle2, Package, Truck, LayoutTempla
 
 const API_BASE = '/api';
 
-const CustomSelect = ({ label, icon: Icon, options, value, onChange, placeholder, name, required }) => {
+const CustomSelect = ({ label, icon: Icon, options, value, onChange, placeholder, name }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const dropdownRef = useState(null);
 
   const filteredOptions = options.filter(opt => 
     opt.name.toLowerCase().includes(searchTerm.toLowerCase())
@@ -161,7 +160,7 @@ function ProductView({ suppliers, products }) {
     if (products.length > 0 && !formData.productId) {
       setFormData(prev => ({ ...prev, productId: products[0].id }));
     }
-  }, [suppliers, products]);
+  }, [suppliers, products, formData.supplierId, formData.productId]);
 
   const handleChange = (e) => {
     let { name, value } = e.target;
@@ -582,7 +581,7 @@ function ProductListView({ data, setProducts, suppliers }) {
       }
     };
     fetchFiltered();
-  }, [selectedSupplierId]);
+  }, [selectedSupplierId, setProducts]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -621,24 +620,24 @@ function ProductListView({ data, setProducts, suppliers }) {
         </button>
       </div>
 
-      <div className="card max-w-card mx-auto" style={{ marginBottom: '1.5rem', padding: '1.5rem' }}>
+      <div className="card max-w-card mx-auto" style={{ marginBottom: '1.5rem', padding: '1.5rem', position: 'relative', zIndex: 10 }}>
         <div className="flex items-center gap-4">
-          <div className="form-group" style={{ margin: 0, flex: 1 }}>
-            <label className="form-label" style={{ marginBottom: '4px' }}>Filter by Supplier</label>
-            <select
-              className="form-control"
+          <div style={{ flex: 1 }}>
+            <CustomSelect 
+              label="Filter by Supplier"
+              icon={Users}
+              name="selectedSupplierId"
               value={selectedSupplierId}
+              placeholder="-- All Products --"
+              options={suppliers.length > 0 ? suppliers.map(s => ({ id: s.id, name: s.name })) : []}
               onChange={(e) => setSelectedSupplierId(e.target.value)}
-            >
-              <option value="">-- All Products --</option>
-              {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            />
           </div>
           <div style={{ flex: 2 }}></div>
         </div>
       </div>
 
-      <div className="card max-w-card mx-auto">
+      <div className="card max-w-card mx-auto" style={{ position: 'relative', zIndex: 1 }}>
         {fetching ? (
           <div className="flex justify-center p-8"><div className="loader" style={{ width: '40px', height: '40px' }}></div></div>
         ) : data.length > 0 ? (
@@ -874,10 +873,192 @@ function SupplierView({ data, setSuppliers }) {
   );
 }
 
+function KeyListView({ suppliers, products }) {
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [selectedProductId, setSelectedProductId] = useState('');
+  const [selectedSupplierId, setSelectedSupplierId] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
+
+  useEffect(() => {
+    const fetchKeys = async () => {
+      if (!selectedProductId || !selectedSupplierId) {
+        setData([]);
+        return;
+      }
+      
+      setLoading(true);
+      try {
+        const res = await axios.get(`${API_BASE}/v1/product-supplier-item/detail/${selectedProductId}/${selectedSupplierId}`);
+        const resData = res.data?.data;
+        setData(Array.isArray(resData) ? resData : (resData ? [resData] : []));
+        setCurrentPage(1); // Reset page on new data
+      } catch (err) {
+        console.error("Failed to fetch keys", err);
+        setData([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchKeys();
+  }, [selectedProductId, selectedSupplierId]);
+
+  const totalPages = Math.ceil(data.length / itemsPerPage);
+  const currentItems = data.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+  return (
+    <div className="view-container">
+      <div className="dashboard-header">
+        <h1 className="dashboard-title flex items-center justify-center gap-3">
+          <Key size={36} color="var(--primary)" /> Product Keys
+        </h1>
+        <p className="dashboard-subtitle">Query detailed key records by product and supplier</p>
+      </div>
+
+      <div className="card max-w-card mx-auto" style={{ marginBottom: '1.5rem', padding: '1.5rem', position: 'relative', zIndex: 10 }}>
+        <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'flex-start' }}>
+          <div style={{ flex: 1 }}>
+            <CustomSelect 
+              label="Select Product"
+              icon={Package}
+              name="selectedProductId"
+              value={selectedProductId}
+              placeholder="-- Choose Product --"
+              options={products.map(p => ({ id: p.id, name: p.name }))}
+              onChange={(e) => setSelectedProductId(e.target.value)}
+            />
+          </div>
+          <div style={{ flex: 1 }}>
+            <CustomSelect 
+              label="Select Supplier"
+              icon={Users}
+              name="selectedSupplierId"
+              value={selectedSupplierId}
+              placeholder="-- Choose Supplier --"
+              options={suppliers.map(s => ({ id: s.id, name: s.name }))}
+              onChange={(e) => setSelectedSupplierId(e.target.value)}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="card max-w-card mx-auto" style={{ position: 'relative', zIndex: 1 }}>
+        {loading ? (
+          <div className="flex justify-center p-8"><div className="loader" style={{ width: '40px', height: '40px' }}></div></div>
+        ) : (!selectedProductId || !selectedSupplierId) ? (
+          <div className="empty-state">
+            <Search size={48} className="empty-icon" />
+            <p>Please select both Product and Supplier to view keys.</p>
+          </div>
+        ) : data.length > 0 ? (
+          <div style={{ overflowX: 'auto' }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Sr No.</th>
+                  <th>Supplier Name</th>
+                  <th>Product Name</th>
+                  <th>Source</th>
+                  <th>Key</th>
+                  <th>Created Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {currentItems.map((item, index) => (
+                  <tr key={index}>
+                    <td>{(currentPage - 1) * itemsPerPage + index + 1}</td>
+                    <td className="font-semibold">{item.supplierName}</td>
+                    <td>{item.productName}</td>
+                    <td>
+                       <span style={{ fontSize: '0.75rem', padding: '2px 8px', backgroundColor: 'rgba(0,0,0,0.05)', borderRadius: '4px', fontWeight: 600 }}>
+                          {item.source}
+                       </span>
+                    </td>
+                    <td className="font-semibold" style={{ color: 'var(--primary)' }}>{item.key}</td>
+                    <td style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                      {item.createdDate ? new Date(item.createdDate).toLocaleString() : 'N/A'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {/* Pagination Controls */}
+            {totalPages > 1 && (
+              <div style={{ 
+                display: 'flex', 
+                alignItems: 'center', 
+                justifyContent: 'space-between', 
+                padding: '1.25rem 2rem', 
+                borderTop: '1px solid var(--border)',
+                backgroundColor: 'rgba(0,0,0,0.01)'
+              }}>
+                <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
+                  Showing <span style={{ fontWeight: 700 }}>{(currentPage - 1) * itemsPerPage + 1}</span> to <span style={{ fontWeight: 700 }}>{Math.min(currentPage * itemsPerPage, data.length)}</span> of <span style={{ fontWeight: 700 }}>{data.length}</span> results
+                </div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button 
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    disabled={currentPage === 1}
+                    className="hover-scale"
+                    style={{ 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      gap: '4px',
+                      padding: '6px 12px', 
+                      borderRadius: '8px', 
+                      border: '1px solid var(--border)',
+                      backgroundColor: currentPage === 1 ? 'transparent' : 'white',
+                      cursor: currentPage === 1 ? 'not-allowed' : 'pointer',
+                      fontSize: '0.85rem',
+                      fontWeight: 600,
+                      color: currentPage === 1 ? 'var(--text-muted)' : 'var(--primary)',
+                      opacity: currentPage === 1 ? 0.5 : 1
+                    }}
+                  >
+                    <ArrowLeft size={16} /> Backword
+                  </button>
+                  <button 
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    disabled={currentPage === totalPages}
+                    className="hover-scale"
+                    style={{ 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      gap: '4px',
+                      padding: '6px 12px', 
+                      borderRadius: '8px', 
+                      border: '1px solid var(--border)',
+                      backgroundColor: currentPage === totalPages ? 'transparent' : 'white',
+                      cursor: currentPage === totalPages ? 'not-allowed' : 'pointer',
+                      fontSize: '0.85rem',
+                      fontWeight: 600,
+                      color: currentPage === totalPages ? 'var(--text-muted)' : 'var(--primary)',
+                      opacity: currentPage === totalPages ? 0.5 : 1
+                    }}
+                  >
+                    Forword <ArrowRight size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <Database size={48} className="empty-icon" />
+            <p>No records found for this selection.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [suppliers, setSuppliers] = useState([]);
   const [products, setProducts] = useState([]);
-  const [activeTab, setActiveTab] = useState('deshboard'); // 'deshboard', 'product', 'supplier'
+  const [activeTab, setActiveTab] = useState('deshboard'); // 'deshboard', 'product', 'supplier', 'key'
 
   useEffect(() => {
     const fetchData = async () => {
@@ -931,6 +1112,14 @@ function App() {
             <Truck size={20} />
             <span>Supplier</span>
           </button>
+
+          <button
+            className={`nav-item ${activeTab === 'key' ? 'active' : ''}`}
+            onClick={() => setActiveTab('key')}
+          >
+            <Key size={20} />
+            <span>Key</span>
+          </button>
         </nav>
       </aside>
 
@@ -939,6 +1128,7 @@ function App() {
         {activeTab === 'deshboard' && <ProductView suppliers={suppliers} products={products} />}
         {activeTab === 'product' && <ProductListView data={products} setProducts={setProducts} suppliers={suppliers} />}
         {activeTab === 'supplier' && <SupplierView data={suppliers} setSuppliers={setSuppliers} />}
+        {activeTab === 'key' && <KeyListView suppliers={suppliers} products={products} />}
       </main>
     </div>
   );
