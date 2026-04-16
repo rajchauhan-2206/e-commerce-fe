@@ -1,0 +1,62 @@
+name: Deploy React App
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── 1. Checkout code ──────────────────────────────────────────
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # ── 2. Setup Node.js ──────────────────────────────────────────
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      # ── 3. Install dependencies ───────────────────────────────────
+      - name: Install dependencies
+        run: npm install
+
+      # ── 4. Build React app ────────────────────────────────────────
+      - name: Build React app
+        run: npm run build
+        env:
+          CI: false
+
+      # ── 5. Deploy to server ───────────────────────────────────────
+      - name: Deploy to server
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          # Setup SSH
+          mkdir -p ~/.ssh
+          echo "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H "$SERVER_HOST" >> ~/.ssh/known_hosts
+
+          # Remove old build from server
+          ssh "$SERVER_USER@$SERVER_HOST" \
+            "mkdir -p /var/www/ecommerce && rm -rf /var/www/ecommerce/*"
+          echo "Old build removed"
+
+          # Upload new build
+          scp -r ./dist/* "$SERVER_USER@$SERVER_HOST:/var/www/ecommerce/"
+          echo "New build uploaded"
+
+          # Reload Nginx to serve new files
+          # ssh "$SERVER_USER@$SERVER_HOST" \
+            # "sudo systemctl reload nginx && echo 'Nginx reloaded'"
+
+          echo "========================================"
+          echo " Site is live at: http://$SERVER_HOST"
+          echo "========================================"

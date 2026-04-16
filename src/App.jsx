@@ -165,7 +165,7 @@ function ProductView({ suppliers, products }) {
   const handleChange = (e) => {
     let { name, value } = e.target;
     if (name === 'keysText') {
-      // Remove spaces and tabs but preserve commas and newlines
+      // Remove spaces and tabs but preserve casing and delimiters
       value = value.replace(/[ \t]+/g, '');
     }
     setFormData(prev => ({ ...prev, [name]: value }));
@@ -462,8 +462,9 @@ function ProductView({ suppliers, products }) {
                 <Key size={16} style={{ marginBottom: '-3px', marginRight: '6px' }} /> Product Keys (Comma or Newline separated)
               </label>
               {(() => {
-                const keys = formData.keysText.split(/[\n,]+/).map(k => k.trim()).filter(k => k.length > 0);
-                const hasDuplicates = new Set(keys).size !== keys.length;
+                const rawKeys = formData.keysText.split(/[\n,]+/).map(k => k.trim()).filter(k => k.length > 0);
+                const lowerKeys = rawKeys.map(k => k.toLowerCase());
+                const hasDuplicates = new Set(lowerKeys).size !== lowerKeys.length;
                 if (hasDuplicates) {
                   return (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -474,7 +475,14 @@ function ProductView({ suppliers, products }) {
                       <button
                         type="button"
                         onClick={() => {
-                          const uniqueKeys = Array.from(new Set(keys));
+                          const seen = new Set();
+                          const uniqueKeys = [];
+                          rawKeys.forEach(k => {
+                            if (!seen.has(k.toLowerCase())) {
+                              seen.add(k.toLowerCase());
+                              uniqueKeys.push(k);
+                            }
+                          });
                           setFormData(prev => ({ ...prev, keysText: uniqueKeys.join('\n') }));
                         }}
                         style={{
@@ -509,7 +517,8 @@ function ProductView({ suppliers, products }) {
             />
             {(() => {
               const keys = formData.keysText.split(/[\n,]+/).map(k => k.trim()).filter(k => k.length > 0);
-              const duplicates = keys.filter((item, index) => keys.indexOf(item) !== index);
+              const lowerKeys = keys.map(k => k.toLowerCase());
+              const duplicates = lowerKeys.filter((item, index) => lowerKeys.indexOf(item) !== index);
               const uniqueDuplicates = Array.from(new Set(duplicates));
 
               if (uniqueDuplicates.length > 0) {
